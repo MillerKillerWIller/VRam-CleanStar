@@ -6,7 +6,28 @@ VRAM-CleanStar ist ein kostenloses, lokales Windows-Werkzeug (PowerShell 5.1+ / 
 
 ---
 
+## VRAM-CleanStar Lite+ (Windows Forms App)
+
+Zusätzlich zur PowerShell-Version steht eine native **VB.NET WinForms-Anwendung** (`VRAMCleanStarLite.exe`) zur Verfügung:
+
+- **Ein-Klick-Scan**: GPU-Adapter erkennen, Prozesse mit VRAM-Nutzung ≥ Schwellwert listen
+- **Aggressive Logik**: Alles ist schließbar außer Windows-Kern, Treiber, Sicherheit, eigene Prozesse, erkannte Spiele
+- **Split-View**: Oben schließbare Prozesse (mit Checkboxes), unten geschützte Prozesse mit Grund
+- **Modernes Dark-Mode UI** (nativ, keine externen Libraries):
+  - TableLayoutPanel/FlowLayoutPanel für responsives Layout
+  - OwnerDraw ListView: Zebra-Striping, Hover-Highlight, VRAM-ProgressBar in Zellen
+  - Abgerundete Buttons mit Hover/Pressed-States
+  - Stat-Badges im Footer (Schließbar/Geschützt) + Status-Text + Aktionsbuttons
+- **GPU-Daten**: Performance Counter "GPU Process Memory" + WMI/CIM für Adapter-Namen
+- **Schutzlisten**: Eingebaute HashSets für Windows-System, AMD/NVIDIA/Intel-Treiber, Spiele (Namen + Pfad-Regeln)
+- **Build**: .NET Framework 4.8, `dotnet build` oder `MSBuild`, Icon `VramClear.ico`
+- **Start**: `bin\Release\VRAMCleanStarLite.exe` (Admin empfohlen für vollständige Prozesssicht)
+
+---
+
 ## 1. Dateien
+
+### PowerShell Version (Extreme Edition)
 
 | Datei | Zweck |
 |---|---|
@@ -18,11 +39,25 @@ VRAM-CleanStar ist ein kostenloses, lokales Windows-Werkzeug (PowerShell 5.1+ / 
 | `Tests\Test-VramCleanStar.ps1` | Testskript (Unit-, Live- und kontrollierter Prozesstest). |
 | `logs\` | Wird automatisch angelegt: Protokolle und letzter Vergleich (`vram-cleanstar_last-comparison.json`). |
 
+### WinForms Version (Lite+)
+
+| Datei | Zweck |
+|---|---|
+| `VRAMCleanStarLite.vbproj` | VB.NET Projekt (.NET Framework 4.8, WinForms) |
+| `Program.vb` | Entry Point (STAThread, EnableVisualStyles) |
+| `MainForm.vb` / `MainForm.Designer.vb` | Hauptformular + Designer (Split-View, Listen, Footer) |
+| `Models.vb` | `ProcessInfo`, `ScanResult` DTOs |
+| `ProcessScanner.vb` | Scan/Close-Logik, GPU Counter, Schutzlisten |
+| `UiThemeHelper.vb` | Zentrale Theme-Klasse (Farben, Fonts, OwnerDraw, Rounded Buttons) |
+| `VramClear.ico` | Anwendungs-Icon |
+
 Die Dateien müssen zusammen in einem Ordner liegen. Der Ordner kann beliebig umbenannt oder verschoben werden.
 
 ---
 
 ## 2. Voraussetzungen und Installation
+
+### PowerShell Version (Extreme Edition)
 
 - **Windows 10 oder Windows 11** (getestet auf Windows 10 Pro 19045).
 - **Windows PowerShell 5.1** (in Windows enthalten) oder PowerShell 7. Es wird nichts installiert.
@@ -42,6 +77,29 @@ Die Dateien müssen zusammen in einem Ordner liegen. Der Ordner kann beliebig um
    Die Batch-Datei reicht alle Parameter durch, z. B. `VRAM-CleanStar.bat -Analyze`.
 
 Hinweis: Wird die `.ps1` direkt per Rechtsklick „Mit PowerShell ausführen“ gestartet, kann die Windows-ExecutionPolicy das Skript blockieren. Dann die `.bat` verwenden.
+
+### WinForms Version (Lite+)
+
+- **Windows 10 oder Windows 11** (.NET Framework 4.8 ist standardmäßig enthalten).
+- **Keine Installation** – portable `VRAMCleanStarLite.exe` aus `bin\Release`.
+- **Administratorrechte empfohlen** für vollständige Prozesssicht (Pfade, VRAM aller Prozesse).
+- **Build** (optional):
+  ```cmd
+  C:\Windows\Microsoft.NET\Framework\v4.0.30319\MSBuild.exe VRAMCleanStarLite.vbproj /p:Configuration=Release
+  ```
+  oder mit .NET SDK:
+  ```cmd
+  dotnet build VRAMCleanStarLite.vbproj -c Release
+  ```
+- **Start:** `bin\Release\VRAMCleanStarLite.exe` doppelklicken.
+
+**Bedienung:**
+1. **Min. VRAM (MB)** setzen (Default 50 MB) – Prozesse darunter werden ausgeblendet.
+2. **SCAN** klicken – GPU-Adapter werden erkannt, Prozesse mit VRAM ≥ Schwellwert gelistet.
+3. **Obere Liste** (Schließbare Prozesse): Checkboxen setzen für gezieltes Beenden.
+4. **Untere Liste** (Geschützte Prozesse): Nur Anzeige mit Grund (Windows/Treiber/Sicherheit/Spiel/Eigener Prozess).
+5. **Buttons**: `AUSGEWÄHLTE` (nur markierte) oder `ALLES SCHLIESSEN` (alle schließbaren) – mit Bestätigungsdialog.
+6. Nach Schließen: Automatischer Rescan, Status zeigt freigegebenen VRAM.
 
 ---
 
