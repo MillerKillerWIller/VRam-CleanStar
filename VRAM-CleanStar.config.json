@@ -1,0 +1,93 @@
+{
+    "ActiveProfile":  "Gaming",
+    "AllowedApps":  [
+
+                    ],
+    "Profiles":  {
+                     "Custom":  {
+                                    "RequireGameForLaunchers":  true,
+                                    "Description":  "Benutzerdefiniert: eigene Schwellwerte, Kategorien und Aktionen.",
+                                    "MinCandidateMB":  150,
+                                    "OnlySafeProfileApps":  false,
+                                    "IncludeCategories":  [
+                                                              "Browser",
+                                                              "Messenger",
+                                                              "Launcher",
+                                                              "Media",
+                                                              "OverlayCapture",
+                                                              "RgbMonitoring",
+                                                              "Widget",
+                                                              "Utility",
+                                                              "Benutzerdefiniert"
+                                                          ],
+                                    "ActionMode":  "Suggest"
+                                },
+                     "Gaming":  {
+                                    "RequireGameForLaunchers":  true,
+                                    "Description":  "Gaming: moeglichst viele sichere Hintergrundprogramme vor dem Spielen schliessen; Launcher nur bei erkanntem Spiel.",
+                                    "MinCandidateMB":  120,
+                                    "OnlySafeProfileApps":  false,
+                                    "IncludeCategories":  [
+                                                              "Browser",
+                                                              "Messenger",
+                                                              "Launcher",
+                                                              "Media",
+                                                              "OverlayCapture",
+                                                              "RgbMonitoring",
+                                                              "Widget",
+                                                              "Utility",
+                                                              "Benutzerdefiniert"
+                                                          ],
+                                    "ActionMode":  "Close"
+                                },
+                     "MaxVRAM":  {
+                                     "RequireGameForLaunchers":  false,
+                                     "Description":  "Maximale VRAM-Freigabe: alle erkannten Benutzerprogramme mit relevantem GPU-Speicher vorschlagen.",
+                                     "MinCandidateMB":  80,
+                                     "OnlySafeProfileApps":  false,
+                                     "IncludeCategories":  [
+                                                               "Browser",
+                                                               "Messenger",
+                                                               "Launcher",
+                                                               "Media",
+                                                               "OverlayCapture",
+                                                               "RgbMonitoring",
+                                                               "Widget",
+                                                               "Utility",
+                                                               "Benutzerdefiniert"
+                                                           ],
+                                     "ActionMode":  "Suggest"
+                                 },
+                     "Safe":  {
+                                  "RequireGameForLaunchers":  true,
+                                  "Description":  "Sicher: nur eindeutig unkritische Anwendungen (geringes Risiko).",
+                                  "MinCandidateMB":  250,
+                                  "OnlySafeProfileApps":  true,
+                                  "IncludeCategories":  [
+                                                            "Media",
+                                                            "Widget",
+                                                            "Utility",
+                                                            "Benutzerdefiniert"
+                                                        ],
+                                  "ActionMode":  "Close"
+                              }
+                 },
+    "ProtectedApps":  [
+
+                      ],
+    "Settings":  {
+                     "MinReportMB":  50,
+                     "LogDirectory":  "logs",
+                     "MeasurementSettleMs":  1500,
+                     "TopCount":  20,
+                     "ShowWindowTitles":  true,
+                     "GracefulTimeoutSec":  8,
+                     "RequireDoubleConfirmForForce":  true,
+                     "AllowForceAfterConfirm":  true,
+                     "MinCandidateMB":  150
+                 },
+    "SchemaVersion":  2,
+    "GameProcesses":  [
+
+                      ]
+}
