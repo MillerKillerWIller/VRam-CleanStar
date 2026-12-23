@@ -271,6 +271,9 @@ Namespace VRAMCleanStarLite
             e.DrawDefault = False
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
 
+            Dim lv = DirectCast(sender, ListView)
+            Dim isCheckboxColumn = (lv.CheckBoxes AndAlso e.ColumnIndex = 0)
+
             Using bgBrush = New SolidBrush(ColorCard)
                 e.Graphics.FillRectangle(bgBrush, e.Bounds)
             End Using
@@ -280,10 +283,32 @@ Namespace VRAMCleanStarLite
                 e.Graphics.DrawLine(pen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1)
             End Using
 
-            ' Header-Text - bei CheckBox-Spalte (Index 0) kein Checkbox im Header zeichnen
-            Dim textRect = New Rectangle(e.Bounds.Left + 12, e.Bounds.Top, e.Bounds.Width - 24, e.Bounds.Height)
-            TextRenderer.DrawText(e.Graphics, e.Header.Text, FontSectionHeader, textRect, ColorTextSecondary,
-                TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis)
+            If isCheckboxColumn Then
+                ' Checkbox im Header zeichnen (zentriert)
+                Dim boxSize = 16
+                Dim boxX = e.Bounds.Left + (e.Bounds.Width - boxSize) \ 2
+                Dim boxY = e.Bounds.Top + (e.Bounds.Height - boxSize) \ 2
+                Dim boxRect = New Rectangle(boxX, boxY, boxSize, boxSize)
+
+                ' Checkbox-Hintergrund
+                Using bgBrush = New SolidBrush(ColorCheckBoxBg)
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                    e.Graphics.FillRectangle(bgBrush, boxRect)
+                End Using
+
+                ' Checkbox-Rahmen
+                Using pen = New Pen(ColorCheckBoxBorder, 2)
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                    e.Graphics.DrawRectangle(pen, boxRect.X, boxRect.Y, boxRect.Width - 1, boxRect.Height - 1)
+                End Using
+
+                ' Nicht alle Checked - keine Haken, nur leere Box
+            Else
+                ' Header-Text
+                Dim textRect = New Rectangle(e.Bounds.Left + 12, e.Bounds.Top, e.Bounds.Width - 24, e.Bounds.Height)
+                TextRenderer.DrawText(e.Graphics, e.Header.Text, FontSectionHeader, textRect, ColorTextSecondary,
+                    TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis)
+            End If
         End Sub
 
         ' SubItem Paint für Zeilen (Zebra-Striping, Hover, ProgressBar in VRAM-Spalte)
