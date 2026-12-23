@@ -1,4 +1,5 @@
-<img width="1229" height="776" alt="Unbenannt" src="https://github.com/user-attachments/assets/4626b5fe-0d9f-487b-bba4-a95cc7b06ec6" />
+<img width="1229" height="776" alt="Unbenannt" src="https://github.com/user-attachments/assets/d271ca4b-73d1-47f3-a061-4226a69a432b" />
+
 
 # VRAM-CleanStar – GPU- & VRAM-Optimizer (Extreme Edition)
 
