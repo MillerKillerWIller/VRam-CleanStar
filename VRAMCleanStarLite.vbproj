@@ -66,6 +66,7 @@
     </Compile>
     <Compile Include="ProcessScanner.vb" />
     <Compile Include="Models.vb" />
+    <Compile Include="UiThemeHelper.vb" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="MainForm.resx">

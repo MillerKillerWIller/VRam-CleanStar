@@ -163,7 +163,8 @@ Namespace VRAMCleanStarLite
             OwnProcessIds.Add(pid)
 
             Try
-                Dim searcher As New ManagementObjectSearcher($"SELECT ParentProcessId FROM Win32_Process WHERE ProcessId = {pid}")
+                Dim query = String.Format("SELECT ParentProcessId FROM Win32_Process WHERE ProcessId = {0}", pid)
+                Dim searcher As New ManagementObjectSearcher(query)
                 For Each obj In searcher.Get()
                     Dim parentId = Convert.ToInt32(obj("ParentProcessId"))
                     If parentId > 0 AndAlso Not OwnProcessIds.Contains(parentId) Then
@@ -244,7 +245,9 @@ Namespace VRAMCleanStarLite
             Try
                 Dim searcher As New ManagementObjectSearcher("SELECT Name FROM Win32_VideoController")
                 For Each obj In searcher.Get()
-                    Dim name = obj("Name")?.ToString()
+                    Dim nameObj = obj("Name")
+                    Dim name As String = Nothing
+                    If nameObj IsNot Nothing Then name = nameObj.ToString()
                     If Not String.IsNullOrWhiteSpace(name) Then
                         adapters.Add(name)
                     End If
@@ -304,11 +307,11 @@ Namespace VRAMCleanStarLite
                         res.FreedMB += vramBefore
                     Else
                         res.Failed += 1
-                        res.Errors.Add($"{p.NameKey} (PID {p.Pid}) - Timeout")
+                        res.Errors.Add(String.Format("{0} (PID {1}) - Timeout", p.NameKey, p.Pid))
                     End If
                 Catch ex As Exception
                     res.Failed += 1
-                    res.Errors.Add($"{p.NameKey} (PID {p.Pid}) - {ex.Message}")
+                    res.Errors.Add(String.Format("{0} (PID {1}) - {2}", p.NameKey, p.Pid, ex.Message))
                 End Try
             Next
             Return res
