@@ -1,7 +1,5 @@
 # VRAM-CleanStar – GPU- & VRAM-Optimizer (Extreme Edition)
 
-VRAM-CleanStar is a free, local Windows tool (PowerShell 5.1+ / PowerShell 7) that measures GPU memory usage—broken down by process and graphics card—identifies unnecessary GPU-consuming applications, and can safely close them upon explicit confirmation. It operates entirely offline, requires no additional software installation, and makes no system-level modifications, such as disabling services, altering drivers, or applying registry tweaks.
-
 VRAM-CleanStar ist ein kostenloses, lokales Windows-Werkzeug (PowerShell 5.1+ / PowerShell 7), das den GPU-Speicherverbrauch pro Prozess und pro Grafikkarte misst, unnötige GPU-Verbraucher erkennt und nach ausdrücklicher Bestätigung sicher schließen kann. Es arbeitet vollständig offline, ohne Installation weiterer Software und ohne Systemeingriffe wie das Deaktivieren von Diensten, Treibern oder Registry-Optimierungen.
 
 **Kernaussage:** VRAM-CleanStar gibt keinen VRAM „frei“, den Windows oder ein laufendes Programm noch benötigt. Es misst ehrlich, schließt nur ausdrücklich freigegebene Benutzerprogramme und zeigt den tatsächlich gemessenen Vorher-/Nachher-Unterschied. RAM-, Temp- oder Cache-Bereinigung wird bewusst nicht als VRAM-Freigabe angeboten.
