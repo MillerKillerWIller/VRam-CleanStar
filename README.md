@@ -1,3 +1,4 @@
+<img width="1231" height="782" alt="Unbenannt" src="https://github.com/user-attachments/assets/737561f0-e489-4698-9468-6555b5340490" />
 # VRAM-CleanStar – GPU- & VRAM-Optimizer (Extreme Edition)
 
 [Deutsch](#vram-cleanstar--gpu---vram-optimizer-extreme-edition) | [English](#english)
