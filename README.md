@@ -1,5 +1,7 @@
 # VRAM-CleanStar – GPU- & VRAM-Optimizer (Extreme Edition)
 
+[Deutsch](#vram-cleanstar--gpu---vram-optimizer-extreme-edition) | [English](#english)
+
 VRAM-CleanStar ist ein kostenloses, lokales Windows-Werkzeug (PowerShell 5.1+ / PowerShell 7), das den GPU-Speicherverbrauch pro Prozess und pro Grafikkarte misst, unnötige GPU-Verbraucher erkennt und nach ausdrücklicher Bestätigung sicher schließen kann. Es arbeitet vollständig offline, ohne Installation weiterer Software und ohne Systemeingriffe wie das Deaktivieren von Diensten, Treibern oder Registry-Optimierungen.
 
 **Kernaussage:** VRAM-CleanStar gibt keinen VRAM „frei“, den Windows oder ein laufendes Programm noch benötigt. Es misst ehrlich, schließt nur ausdrücklich freigegebene Benutzerprogramme und zeigt den tatsächlich gemessenen Vorher-/Nachher-Unterschied. RAM-, Temp- oder Cache-Bereinigung wird bewusst nicht als VRAM-Freigabe angeboten.
@@ -358,3 +360,366 @@ Alle Empfehlungen sind reine Hinweise. Das Programm ändert keine Registry, kein
 ## 16. Haftungshinweis
 
 VRAM-CleanStar schließt nur Prozesse, die der Benutzer ausdrücklich auswählt und bestätigt. Ungespeicherte Daten in geschlossenen Anwendungen können verloren gehen. Die gemessene VRAM-Veränderung ist eine Momentaufnahme; Windows und Treiber verwalten Speicher dynamisch. Nutzung auf eigenes Risiko, insbesondere bei erzwungenem Beenden.
+
+---
+
+# English
+
+VRAM-CleanStar is a free, local Windows tool (PowerShell 5.1+ / PowerShell 7) that measures GPU memory usage per process and per graphics card, identifies unnecessary GPU consumers, and can safely close them after explicit confirmation. It works completely offline, without installing additional software and without system interventions such as disabling services, drivers, or registry optimizations.
+
+**Core Statement:** VRAM-CleanStar does not "free" VRAM that Windows or a running program still needs. It measures honestly, closes only explicitly released user programs, and shows the actually measured before/after difference. RAM, temp, or cache cleaning is deliberately not offered as VRAM release.
+
+---
+
+## VRAM-CleanStar Lite+ (Windows Forms App)
+
+In addition to the PowerShell version, a native **VB.NET WinForms application** (`VRAMCleanStarLite.exe`) is available:
+
+- **One-Click Scan**: Detect GPU adapters, list processes with VRAM usage ≥ threshold
+- **Aggressive Logic**: Everything is closable except Windows core, drivers, security, own processes, detected games
+- **Split View**: Top closable processes (with checkboxes), bottom protected processes with reason
+- **Modern Dark Mode UI** (native, no external libraries):
+  - TableLayoutPanel/FlowLayoutPanel for responsive layout
+  - OwnerDraw ListView: Zebra striping, hover highlight, VRAM progress bar in cells
+  - Rounded buttons with hover/pressed states
+  - Stat badges in footer (Closable/Protected) + status text + action buttons
+- **GPU Data**: Performance Counter "GPU Process Memory" + WMI/CIM for adapter names
+- **Protection Lists**: Built-in HashSets for Windows system, AMD/NVIDIA/Intel drivers, games (names + path rules)
+- **Build**: .NET Framework 4.8, `dotnet build` or `MSBuild`, Icon `VramClear.ico`
+- **Start**: `bin\Release\VRAMCleanStarLite.exe` (Admin recommended for full process visibility)
+
+---
+
+## 1. Files
+
+### PowerShell Version (Extreme Edition)
+
+| File | Purpose |
+|---|---|
+| `VRAM-CleanStar.bat` | Launches the application via double-click in console. |
+| `VRAM-CleanStar.ps1` | Main program: menu, workflows, display, CLI switches. |
+| `VRAM-CleanStar.Core.psm1` | Technical core: measurement, analysis, protection, closing, comparison, diagnostics. |
+| `VRAM-CleanStar.Catalog.psm1` | App catalog, protection lists, game detection, profiles, browser hints. |
+| `VRAM-CleanStar.config.json` | Configuration (settings, profiles, custom lists). |
+| `Tests\Test-VramCleanStar.ps1` | Test script (unit, live, and controlled process tests). |
+| `logs\` | Created automatically: logs and last comparison (`vram-cleanstar_last-comparison.json`). |
+
+### WinForms Version (Lite+)
+
+| File | Purpose |
+|---|---|
+| `VRAMCleanStarLite.vbproj` | VB.NET project (.NET Framework 4.8, WinForms) |
+| `Program.vb` | Entry Point (STAThread, EnableVisualStyles) |
+| `MainForm.vb` / `MainForm.Designer.vb` | Main form + Designer (Split View, lists, footer) |
+| `Models.vb` | `ProcessInfo`, `ScanResult` DTOs |
+| `ProcessScanner.vb` | Scan/Close logic, GPU Counter, protection lists |
+| `UiThemeHelper.vb` | Central theme class (colors, fonts, OwnerDraw, rounded buttons) |
+| `VramClear.ico` | Application icon |
+
+All files must reside in the same folder. The folder can be renamed or moved arbitrarily.
+
+---
+
+## 2. Prerequisites and Installation
+
+### PowerShell Version (Extreme Edition)
+
+- **Windows 10 or Windows 11** (tested on Windows 10 Pro 19045).
+- **Windows PowerShell 5.1** (built into Windows) or PowerShell 7. Nothing is installed.
+- **No internet connection** required.
+- **Administrator rights are optional.** Without admin, analysis, measurement, diagnostics, and closing of own user programs work. For processes running with elevated rights, path or start time may be partially unreadable; such processes are protected by default and not terminated.
+- No dependency on nvidia-smi, xpu-smi, amd-smi, or other vendor tools. WDDM performance counters and DXGI form the primary source; vendor tools are only used supplementally if already present.
+
+**Installation:** Copy folder `Extrem` e.g. to `C:\Tools\VRAM-CleanStar`, done. No services are installed and no autostart entries are created.
+
+**Start:**
+
+1. Double-click `VRAM-CleanStar.bat` (runs PowerShell with `-ExecutionPolicy Bypass` only for this script).
+2. Alternatively in a console:
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Path\to\VRAM-CleanStar.ps1"
+   ```
+   The batch file passes all parameters through, e.g. `VRAM-CleanStar.bat -Analyze`.
+
+Note: If the `.ps1` is started directly via right-click "Run with PowerShell", the Windows ExecutionPolicy may block the script. In that case use the `.bat`.
+
+### WinForms Version (Lite+)
+
+- **Windows 10 or Windows 11** (.NET Framework 4.8 is included by default).
+- **No installation** – portable `VRAMCleanStarLite.exe` from `bin\Release`.
+- **Administrator rights recommended** for full process visibility (paths, VRAM of all processes).
+- **Build** (optional):
+  ```cmd
+  C:\Windows\Microsoft.NET\Framework\v4.0.30319\MSBuild.exe VRAMCleanStarLite.vbproj /p:Configuration=Release
+  ```
+  or with .NET SDK:
+  ```cmd
+  dotnet build VRAMCleanStarLite.vbproj -c Release
+  ```
+- **Start:** Double-click `bin\Release\VRAMCleanStarLite.exe`.
+
+**Usage:**
+1. Set **Min. VRAM (MB)** (Default 50 MB) – processes below are hidden.
+2. Click **SCAN** – GPU adapters are detected, processes with VRAM ≥ threshold are listed.
+3. **Upper list** (Closable Processes): Check boxes for targeted termination.
+4. **Lower list** (Protected Processes): Display only with reason (Windows/Driver/Security/Game/Own Process).
+5. **Buttons**: `AUSGEWÄHLTE` (only selected) or `ALLES SCHLIESSEN` (all closable) – with confirmation dialog.
+6. After closing: Automatic rescan, status shows freed VRAM.
+
+---
+
+## 3. Security Concept
+
+System stability takes precedence over a few megabytes of VRAM.
+
+- **Integrated protection list plus patterns:** Windows core processes, services, security processes (Defender), Desktop Window Manager, Explorer, audio/input services, graphics driver and vendor processes (AMD, NVIDIA, Intel), Xbox Game Bar, WebView2, own process and its parent chain are always protected.
+- **Unknown processes are protected by default.** Only apps from the built-in catalog or explicitly released by the user (`AllowedApps`, Menu [12]) are candidates.
+- **Games are never terminated.** Detected via names, `-Win64-Shipping`/`-Win32-Shipping` patterns, game directories (Steam, Epic, GOG, Ubisoft, EA, Xbox, Riot, Battle.net, Rockstar, itch, `\Games\`, …) and as a precaution for fullscreen windows with high dedicated VRAM usage.
+- **Other Windows sessions**, processes under `%SystemRoot%`, `\WindowsApps\` or `\SystemApps\`, and processes without readable path are not touched.
+- **Before every action, a fresh check is performed:** Process ID, process name, start time, and session must exactly match the analysis. Additionally, the protection classification is re-evaluated (including game detection). If a check fails, the process is skipped and logged.
+- **Two-stage closing:** First regular via `CloseMainWindow()` (process can save/prompt), then wait time (`GracefulTimeoutSec`). Only for remaining processes can forced termination be used after explicit confirmation (`Stop-Process -Id -Force`). With `RequireDoubleConfirmForForce = true`, a second warning is required.
+- **No `taskkill /F /T`, no process tree kill, no termination of services or drivers.** No registry values, page files, security functions, or system services are modified.
+- **No browser tabs or individual child processes are targeted.** A user-selected browser group is closed regularly via the window; remaining background processes are only forced after separate confirmation.
+- **Protection wins:** If a name is simultaneously in `AllowedApps` and `ProtectedApps` or an integrated protection rule applies, the process remains protected.
+- **Configuration storage is atomic** (temp file + Replace/Move) and UTF-8 without BOM.
+
+---
+
+## 4. Measurement: What Is Captured
+
+**Sources:**
+
+1. **Primary: WMI Performance Classes** `Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory`, `..._GPUAdapterMemory`, `..._GPUEngine`.
+2. **Fallback: `Get-Counter`** on `\GPU Process Memory(*)\Dedicated Usage|Shared Usage`, `\GPU Adapter Memory(*)\Dedicated Usage|Shared Usage`, `\GPU Engine(*)\Utilization Percentage`.
+3. **Adapter Total Data: DXGI** (`CreateDXGIFactory1`/`EnumAdapters1`) with LUID, vendor/device ID, usable dedicated VRAM (`DedicatedVideoMemory`), Shared Limit, and software flag. Fallback: CIM (`Win32_VideoController`) + Registry (`qwMemorySize`).
+4. Engine utilization per process and adapter from `GPU Engine` (summation per engine instance, capped at 100% per process).
+
+**Important:**
+
+- **Dedicated** = `DedicatedUsage` (actual local VRAM). **Shared** = `SharedUsage` (spillover to system memory). **LocalUsage** is not misinterpreted as dedicated.
+- **Multiple Instances/GPUs:** Process data is deduplicated per `PID + LUID + phys` and then summed per PID. Adapter data is deduplicated per `LUID + phys`. This prevents double counting even if a process runs on multiple GPUs or with multiple contexts.
+- Adapter totals use hardware adapters (software adapters like "Microsoft Basic Render Driver" are shown separately and not included in the sum).
+- **Reserved Overhead:** `Adapter used − Sum of process dedicated values` shows driver/kernel/session reservations. Windows and graphics drivers reserve dynamically; the sum may therefore differ from the process sum.
+- If performance counters are missing or GPU counters are disabled, a clear error message appears; the application does not crash. DXGI adapter data remains usable.
+- The LUID changes per session/reboot. Adapters are mapped in the program via LUID.
+
+**Before/After:** Every cleanup creates a before-snapshot, measures again after closing (`MeasurementSettleMs` wait time), and calculates:
+
+- Dedicated total/used/free and Shared used before/after.
+- Change in MB and percent (relative to used dedicated memory).
+- Estimated release (sum of VRAM values of closed processes from before-snapshot) and **actually measured** release (difference of adapter totals).
+- Breakdown per adapter and list of closed processes with method (`Regular` / `Forced`).
+- The last comparison is saved under `logs\vram-cleanstar_last-comparison.json` and accessible via Menu [14].
+
+**Measurement Limits:** Actual release may be lower than estimated because the driver buffers memory or other processes simultaneously allocate VRAM. No guaranteed release is ever promised.
+
+---
+
+## 5. Operation – Main Menu
+
+| Selection | Function |
+|---|---|
+| `[1]` | Full GPU/VRAM Analysis: Adapter table, sums, processes from `MinReportMB`, running games, released apps, HAGS status. |
+| `[2]` | Top VRAM Consumers (count `TopCount`), incl. dedicated/Shared/GPU utilization and status. |
+| `[3]` | Safe VRAM Cleanup with **Safe** profile (only clearly harmless apps). |
+| `[4]` | Gaming Mode with **Gaming** profile (close background programs, protect games, launchers only when game running). |
+| `[5]` | Browser Cleanup: Browser overview, background processes, hints on hardware acceleration/background operation, close only after confirmation. |
+| `[6]` | Analyze background programs (released apps except browsers), optionally cleanup. |
+| `[7]` | Detect overlays and recording programs (incl. protected components like Xbox Game Bar, NVIDIA Overlay, AMD Overlay). |
+| `[8]` | GPU Optimization Recommendations (data-driven, no automatic system changes). |
+| `[9]` | AMD GPU Diagnostics (adapters, drivers, LUID, usage, top processes per adapter, HAGS, TDR events, optional tools). |
+| `[10]` | NVIDIA GPU Diagnostics (like [9], additionally optional `nvidia-smi`). |
+| `[11]` | Intel GPU Diagnostics (like [9], additionally optional `xpu-smi`). |
+| `[12]` | Manage custom process list (`AllowedApps`): add, remove, clear. |
+| `[13]` | Manage protected processes (`ProtectedApps`): add, remove, clear, show integrated protection rules. |
+| `[14]` | Show last before/after comparison; additionally current GPU status. |
+| `[15]` | Settings: Thresholds, timeouts, force options, log directory, edit profiles, switch active profile. |
+| `[16]` | Show logs (list log files, last 80 lines). |
+| `[0]` | Exit. |
+
+Every action is implemented; there are no empty menu items.
+
+For candidate lists, select e.g. `1,3`, `2-4`, `a`/`all`, or `0`/empty for cancel. Before closing, a summary with confirmation prompt always follows (Default: No).
+
+---
+
+## 6. Profiles
+
+| Profile | Behavior |
+|---|---|
+| **Gaming** | Threshold 120 MB, Action `Close`, all categories incl. custom apps. Launchers only suggested when a game is detected. Games are never terminated. |
+| **MaxVRAM** | Threshold 80 MB, Action `Suggest`, all categories; Launchers even without game. Suggest instead of auto-close: program asks whether to select interactively. |
+| **Safe** | Threshold 250 MB, Action `Close`, only apps with safe profile (Media, Widgets, custom apps only if marked safe – Default: custom apps not automatically included). |
+| **Custom** | Threshold 150 MB, Action `Suggest`; all fields editable via Menu [15] (Description, Threshold, Action `Analyze`/`Suggest`/`Close`, Categories, Launcher Rule, "only safe apps"). |
+
+Actions: `Analyze` = display only; `Suggest` = propose, prompt before each action; `Close` = selection and regular close after confirmation.
+
+---
+
+## 7. Command Line (CLI)
+
+```text
+VRAM-CleanStar.bat [-Analyze] [-Cleanup] [-Profile Gaming|MaxVRAM|Safe|Custom]
+                   [-MinMB <MB>] [-ConfigPath <File>]
+```
+
+- `-Analyze`: runs full analysis and exits (Exit code 0; 2 if no GPU data available).
+- `-Cleanup`: runs cleanup workflow with active profile (or set via `-Profile`). Interactive selection/confirmation remains active.
+- `-Analyze -Cleanup` are combinable.
+- `-Profile`: overrides active profile for this session (not persisted).
+- `-MinMB`: overrides candidate threshold for this session (not persisted).
+- `-ConfigPath`: uses a different configuration file.
+- Exit codes: 0 = OK, 1 = critical error, 2 = GPU data unavailable, 3 = Modules missing or could not be loaded.
+
+---
+
+## 8. Configuration (`VRAM-CleanStar.config.json`)
+
+Missing or invalid values are validated against defaults and merged on load; warnings appear in console. Lists are normalized (lowercase, without `.exe`/path, without duplicates).
+
+**Settings:**
+
+| Key | Default | Meaning |
+|---|---|---|
+| `MinReportMB` | 50 | Display threshold for processes in analysis. |
+| `MinCandidateMB` | 150 | Global threshold (profile value takes precedence unless overridden by `-MinMB`). |
+| `TopCount` | 20 | Number of top consumers in Menu [2]. |
+| `GracefulTimeoutSec` | 8 | Wait time after `CloseMainWindow()` before re-measurement/Force prompt. |
+| `MeasurementSettleMs` | 1500 | Wait time before after-snapshot. |
+| `AllowForceAfterConfirm` | true | Allow forced termination after confirmation. |
+| `RequireDoubleConfirmForForce` | true | Second safety prompt before Force. |
+| `ShowWindowTitles` | true | Show window titles in lists. |
+| `LogDirectory` | `logs` | Relative to program folder or absolute path. |
+
+**Profiles:** `Gaming`, `MaxVRAM`, `Safe`, `Custom` with `Description`, `MinCandidateMB`, `ActionMode` (`Analyze`/`Suggest`/`Close`), `IncludeCategories`, `RequireGameForLaunchers`, `OnlySafeProfileApps`.
+
+**Lists:**
+
+- `AllowedApps`: explicitly released process names. Only enter what you really may close. Unknown apps only become candidates through this.
+- `ProtectedApps`: additional protected process names (take precedence).
+- `GameProcesses`: additional game process names for game detection.
+- `ActiveProfile`: Default profile at startup.
+
+**Categories:** `Browser`, `Messenger`, `Launcher`, `Media`, `OverlayCapture`, `RgbMonitoring`, `Widget`, `Utility`, `Benutzerdefiniert`.
+
+---
+
+## 9. Catalog (Excerpt)
+
+The built-in catalog comprises approx. 161 recognized applications and components:
+
+- **Browser:** Chrome, Edge, Firefox, Brave, Opera, Opera GX, Vivaldi, Chromium, Yandex, Waterfox, LibreWolf, Floorp, Arc, Zen.
+- **Messenger:** Discord (incl. PTB/Canary), Slack, Teams (classic/new), WhatsApp, Telegram, Signal, Skype, Zoom, Webex, Viber, LINE, Element, Mattermost, Guilded, TeamSpeak, Mumble.
+- **Launcher:** Steam, Epic Games Launcher, Battle.net, Ubisoft Connect, EA App, Origin, GOG Galaxy, Riot Client, Xbox App, Bethesda.net, Rockstar Games Launcher, itch.io, Playnite, Heroic, Amazon Games.
+- **Media:** Spotify, iTunes, Apple Music, VLC, mpv, PotPlayer, foobar2000, AIMP, Winamp, MusicBee, TIDAL, Deezer, Amazon Music, Plex, Kodi, Stremio, MPC-HC/MPC-BE.
+- **Overlay/Recording:** OBS Studio, Streamlabs, Medal, Overwolf, Outplayed, ShareX, ScreenToGif, Bandicam, Fraps, XSplit, RivaTuner Statistics Server (RTSS), NVIDIA Broadcast.
+- **RGB/Monitoring:** Corsair iCUE, Logitech G HUB, Armoury Crate, ASUS Aura, Razer Synapse, NZXT CAM, HWiNFO, MSI Afterburner, GPU-Z, Open/LibreHardwareMonitor, Core Temp, CPUID HWMonitor, SignalRGB, OpenRGB, FireStorm, TRIXX.
+- **Widgets:** Wallpaper Engine, Rainmeter, Lively Wallpaper, TranslucentTB.
+- **Protected (Vendor/System) – never candidates:** AMD Radeon Software/AMDRSServ/AMD Overlay/atiesrxx etc., NVIDIA App/Container/NVIDIA Share/Overlay, Intel Graphics Software/Command Center/igfx Services, Xbox Game Bar Components, Microsoft Edge WebView2.
+- **Protected (System):** e.g. `System`, `csrss`, `dwm`, `explorer`, `lsass`, `winlogon`, `services`, `svchost`, `SearchHost`, `MsMpEng`, `SecurityHealthService`, `audiodg`, `WUDFHost`, Input/Audio driver processes (Realtek, Nahimic, Synaptics/ELAN) plus patterns for AMD/NVIDIA/Intel/Radeon/igfx/RTK/Nahimic/SynTP.
+
+**Important:** The protection patterns also protect unknown driver processes of these vendors. Unknown applications not in the catalog are not automatically classified as safe.
+
+---
+
+## 10. Vendor Diagnostics ([9]–[11])
+
+- Display matching adapters from DXGI/CIM/Registry: Name, Vendor, Device ID, Driver version/date, PNP ID, LUID, dedicated/Shared limit, Status.
+- Current usage from WDDM snapshot and top processes per adapter (by LUID).
+- HAGS Status (Hardware Accelerated GPU Scheduling, read-only).
+- TDR Events (Windows System Log, Event ID 4101, last 7 days; read-only).
+- **Optional Tools** (only used if already installed):
+  - NVIDIA: `nvidia-smi --query-gpu=index,name,driver_version,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu,power.draw --format=csv,noheader,nounits` (Timeout 8 s).
+  - Intel: `xpu-smi discovery` (Timeout 8 s).
+  - AMD: `amd-smi --version` (if present); otherwise hint to WDDM Counter/ADLX and Radeon Software status.
+- If a tool is missing, a clear hint is given – no error, no installation, no download.
+
+---
+
+## 11. Recommendations ([8]) – Hints Only
+
+Recommendations are generated from current data, e.g.:
+
+- VRAM Pressure (free < 10% or < 512 MB = high; < 25% = medium), heavy Shared usage.
+- Largest released apps and browsers with high consumption.
+- Running games (protected), no longer needed launchers, overlays/recordings, RGB/Monitoring/Widget programs.
+- Windows Game Bar/Game DVR: if `AppCaptureEnabled` is active, hint to "Settings → Gaming → Captures" (read-only, nothing changed).
+- HAGS Status as information (HAGS can improve latency and have slightly different VRAM reservation; no automatic change).
+- Multiple graphics cards: Hint to Windows Graphics Settings per app.
+- Driver age > 12 months: Hint to vendor update.
+- Honesty note: no RAM/Temp/Cache Cleaner; manual driver reset (`Win+Ctrl+Shift+B`) is not a VRAM cleaner and is not automated.
+
+All recommendations are hints only. The program changes no registry, no services, and no drivers.
+
+---
+
+## 12. Logs
+
+- One file per day: `logs\vram-cleanstar_YYYY-MM-DD.log` (UTF-8 without BOM).
+- Entries with timestamp and level `INFO`, `WARN`, `ERROR`, `ACTION`, `DEBUG`.
+- Actions (`CloseMainWindow`, regular exit, forced exit, skipped processes) logged with PID, Name, and Reason.
+- Menu [16] shows log files and last 80 lines; last comparison as JSON in same folder.
+- If configured log directory fails, falls back to `%LOCALAPPDATA%\VRAM-CleanStar\logs` (Module) or `%TEMP%\vram-cleanstar-logs` (Main script).
+
+---
+
+## 13. What VRAM-CleanStar Deliberately Does Not Do
+
+- No "empty RAM", no Temp/Cache cleaning as alleged VRAM release.
+- No disabling or terminating services, drivers, or Windows security functions.
+- No modification of registry, page file, drivers, or system settings.
+- No `taskkill /F /T`, no blanket process tree kills, no threshold auto-kills.
+- No termination of games, no automatic browser settings changes (hardware acceleration only recommended).
+- No automatic driver/tool installation, no internet access, no telemetry.
+- No hidden background actions: every cleanup requires selection and confirmation; Force requires additional confirmation(s).
+
+---
+
+## 14. Troubleshooting
+
+| Symptom | Cause / Solution |
+|---|---|
+| "GPU performance indicators not available" | GPU counters disabled/no WDDM 2+ drivers or WMI broken. `Get-Counter -ListSet 'GPU Process Memory'` check; DXGI adapter data remains visible. Exit code 2 for `-Analyze`. |
+| Process appears as "PROTECTED (Path not readable)" | Process runs elevated; optionally start as Admin or add process to `AllowedApps` (path check remains as protection for unreadable path). |
+| Process cannot be closed | No main window (background process) or not responding. Regularly only `CloseMainWindow` used; Force only after confirmation. |
+| Configuration ignored | JSON corrupt or wrong values; heed console warning. Defaults are merged, file not overwritten unasked. |
+| Batch does not start | Check PowerShell path/folder; scripts must be in same folder as `.bat`. |
+| "Module not found" | All three files (`VRAM-CleanStar.ps1`, `.Core.psm1`, `.Catalog.psm1`) must be in same folder. |
+| Log directory not writable | Change `LogDirectory` in Menu [15]; Fallback to `%LOCALAPPDATA%` or `%TEMP%`. |
+
+---
+
+## 15. Test Status (Honest)
+
+**Date:** 2026-12-23
+
+**Actually executed on development machine:**
+
+- Windows 10 Pro 19045, 64-Bit, PowerShell 5.1 (no pwsh installed), AMD Radeon RX 6650 XT (Driver 32.0.21045.29003).
+- `Tests\Test-VramCleanStar.ps1`: **23 of 23 Tests Passed, 0 Failed, 0 Skipped** (Exit code 0).
+  - AST Syntax Check of all `.ps1`/`.psm1`.
+  - Unit Tests: Catalog (161 entries), Protection Patterns, Config Merge/Save/Load (Temp), Process Names, Instance Parser, Selection Parser, Protection Classification, Game Detection, Profile Groups, Browser Overview, Comparison Math.
+  - Live Tests: DXGI/CIM Adapter, WMI Snapshot, `Get-Counter` Fallback (fresh comparison, Tolerance 128 MB), Process Analysis, Recommendations, TDR Query.
+  - Controlled Process Test with copy of `ping.exe`: Protection Checks (wrong start time, wrong name, wrong session, not released → skipped), Regular Close without Window (`NoWindow`/`Remaining`), Force Close only after Release and Re-check.
+  - Controlled GUI Test with copy of `mspaint.exe`: `CloseMainWindow` closes test window regularly.
+- `-Analyze` via CLI (Start-Process, redirected output): Adapter Source DXGI, Data Source WMI, complete output without errors.
+- Menu Smoke Tests with redirected input and **Temporary Configuration**:
+  - Previous Round: `[1]`, `[2]`, `[7]`, `[8]`, `[9]`, `[10]`, `[11]`, `[14]`, `[16]`, `[0]`.
+  - Current Round: `[5]` (Browser Table, Background Processes, Hints, Candidates, Cancel with `0`), `[6]` (Riot Client as Background Candidate, Cancel), `[12]`/`[13]` (List Menus Opened, Back with `0`), `[14]` (Hint "No Saved Comparison Yet" + Current Status), `[15]` (Settings Menu with All 11 Items Shown, Back with `0`), `[16]` (Log File from Temp Log Directory Listed and Last Lines Read), `[0]`.
+  - Found and Fixed Bug: `-ConfigPath` was overwritten by a script initialization; after Fix, Temp Configuration with Log Directory used correctly.
+
+**Not End-to-End Tested / Open:**
+
+- **List Changes and Settings Changes via Menu**: Add/Remove/Clear/Save in `[12]`/`[13]` and Modify/Save in `[15]` not yet played through with inputs. Underlying Save/Load/Validation functions covered by tests.
+- **Full Cleanup Menu Flow with Real GPU Consumer**: A test run with `-Cleanup` and temporary config used a `mspaint.exe` copy as released app; Paint generates no GPU Performance Counter lines and thus did not appear as candidate (Abort with "No Candidates Available", No Comparison Saved). The UI Flow Selection → Confirmation → Graceful/Force → After Measurement → Comparison Display is covered by Building Blocks (Close/Comparison Tests) and Code Review, but not with a real GPU-consuming dummy process via Menu.
+- **PowerShell 7 (`pwsh`)** – not installed; Code designed for PS 5.1+7 Compatibility, AST Parse only checked with PS 5.1.
+- **Windows 11** – not available.
+- **NVIDIA and Intel Graphics Cards** and Optional Tools (`nvidia-smi`, `xpu-smi`, `amd-smi`) – not present; Paths implemented but not verified against real Hardware/Tools.
+- **Multi-GPU Systems** with Real Mixed Adapters – Dedupe Logic Covered by Unit Test, Not on Real Multi-GPU Hardware.
+- **Known Nuance:** `LeagueClientUxRender` classified as Protected Game Component. Thus, when Riot Client/League Client runs, "Running Game Detected" may appear and Gaming Profile Launcher Rule triggers. This is Safe (Over-Protection), Display Could Be Refined.
+
+---
+
+## 16. Disclaimer
+
+VRAM-CleanStar only closes processes that the user explicitly selects and confirms. Unsaved data in closed applications may be lost. The measured VRAM change is a snapshot; Windows and Drivers manage memory dynamically. Use at your own risk, especially with forced termination.
