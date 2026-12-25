@@ -1,3 +1,7 @@
+Co-authored-by: Openrouter.OpenCode
+
+
+
 # VRAM-CleanStar – GPU- & VRAM-Optimizer (Extreme Edition)
 
 [Deutsch](#vram-cleanstar--gpu---vram-optimizer-extreme-edition) | [English](#english)
