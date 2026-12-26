@@ -135,13 +135,7 @@ Namespace VRAMCleanStarLite
             nud.ForeColor = ColorTextPrimary
             nud.BorderStyle = BorderStyle.FixedSingle
             nud.Font = FontBody
-            nud.Maximum = 10000
-            nud.Minimum = 1
-            nud.Value = 50
-            nud.Increment = 10
             nud.TextAlign = HorizontalAlignment.Right
-            nud.Width = 90
-            nud.Height = 32
         End Sub
 
         ' ========== ABGERUNDETE BUTTONS ==========
@@ -259,11 +253,31 @@ Namespace VRAMCleanStarLite
             lv.GridLines = False
             lv.MultiSelect = True
             lv.Font = FontBody
+        End Sub
 
-            ' Columns anpassen
-            For Each col As ColumnHeader In lv.Columns
-                col.TextAlign = HorizontalAlignment.Left
-            Next
+        ' ========== COMBOBOX STYLEN ==========
+        Public Shared Sub StyleComboBox(cbo As ComboBox)
+            cbo.BackColor = ColorCard
+            cbo.ForeColor = ColorTextPrimary
+            cbo.FlatStyle = FlatStyle.Flat
+            cbo.Font = FontBody
+            cbo.DropDownStyle = ComboBoxStyle.DropDownList
+            cbo.DrawMode = DrawMode.OwnerDrawFixed
+            cbo.ItemHeight = 22
+            AddHandler cbo.DrawItem, AddressOf OnComboDrawItem
+        End Sub
+
+        Private Shared Sub OnComboDrawItem(sender As Object, e As DrawItemEventArgs)
+            If e.Index < 0 Then Return
+            Dim cbo = DirectCast(sender, ComboBox)
+            Dim isSelected = (e.State And DrawItemState.Selected) = DrawItemState.Selected
+            Dim backColor = If(isSelected, ColorAccentScan, ColorCard)
+            Using brush = New SolidBrush(backColor)
+                e.Graphics.FillRectangle(brush, e.Bounds)
+            End Using
+            TextRenderer.DrawText(e.Graphics, cbo.Items(e.Index).ToString(), cbo.Font, e.Bounds,
+                If(isSelected, Color.White, ColorTextPrimary),
+                TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
         End Sub
 
         ' ColumnHeader Paint für dunkle Header
@@ -306,8 +320,13 @@ Namespace VRAMCleanStarLite
             Else
                 ' Header-Text
                 Dim textRect = New Rectangle(e.Bounds.Left + 12, e.Bounds.Top, e.Bounds.Width - 24, e.Bounds.Height)
-                TextRenderer.DrawText(e.Graphics, e.Header.Text, FontSectionHeader, textRect, ColorTextSecondary,
-                    TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis)
+                Dim headerFlags = TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis
+                If e.Header.TextAlign = HorizontalAlignment.Right Then
+                    headerFlags = headerFlags Or TextFormatFlags.Right
+                Else
+                    headerFlags = headerFlags Or TextFormatFlags.Left
+                End If
+                TextRenderer.DrawText(e.Graphics, e.Header.Text, FontSectionHeader, textRect, ColorTextSecondary, headerFlags)
             End If
         End Sub
 
@@ -376,10 +395,15 @@ Namespace VRAMCleanStarLite
                     textFormat = textFormat Or TextFormatFlags.Right
                     textRect = New Rectangle(bounds.Left, bounds.Top, bounds.Width - 12, bounds.Height)
 
-                Case 3 ' Grund / Fenstertitel
-                    textFormat = textFormat Or TextFormatFlags.Left
+                Case 3 ' RAM (MB)
+                    textFormat = textFormat Or TextFormatFlags.Right
+                    textRect = New Rectangle(bounds.Left, bounds.Top, bounds.Width - 12, bounds.Height)
 
-                Case 4 ' Fenstertitel (Protected)
+                Case 4 ' CPU (%)
+                    textFormat = textFormat Or TextFormatFlags.Right
+                    textRect = New Rectangle(bounds.Left, bounds.Top, bounds.Width - 12, bounds.Height)
+
+                Case Else ' Kategorie / Grund / Fenstertitel
                     textFormat = textFormat Or TextFormatFlags.Left
             End Select
 
@@ -431,9 +455,11 @@ Namespace VRAMCleanStarLite
 
         ' VRAM-Zelle mit ProgressBar zeichnen
         Private Shared Sub DrawVramCellWithProgress(g As Graphics, bounds As Rectangle, pInfo As ProcessInfo, isSelected As Boolean, rowBackColor As Color, maxVram As Double)
-            If maxVram <= 0 Then maxVram = pInfo.VRAM_MB
-
-            Dim progressWidth = CInt((bounds.Width - 24) * (pInfo.VRAM_MB / maxVram))
+            Dim progressWidth As Integer = 0
+            If pInfo.VRAM_MB > 0 AndAlso maxVram > 0 Then
+                progressWidth = CInt((bounds.Width - 24) * (pInfo.VRAM_MB / maxVram))
+                progressWidth = Math.Max(0, Math.Min(bounds.Width - 24, progressWidth))
+            End If
             Dim barRect = New Rectangle(bounds.Left + 12, bounds.Top + 8, progressWidth, bounds.Height - 16)
             Dim textRect = New Rectangle(bounds.Left, bounds.Top, bounds.Width - 12, bounds.Height)
 

@@ -9,25 +9,23 @@
         im Skript editierbar, keine externe Datei noetig).
       - Zusaetzlich immer geschuetzt: eigener Prozess + Parent-Kette, Session 0,
         fremde Sessions, SYSTEM-/Dienstkonten, Prozesse unter %SystemRoot%,
-        \WindowsApps\, \SystemApps\, Prozesse mit nicht lesbarem Pfad oder
-        unbekanntem Besitzer.
+        \SystemApps\, Prozesse mit nicht lesbarem Pfad oder unbekanntem Besitzer.
       - Kandidaten sind NUR Prozesse mit dediziertem VRAM >= -MinMB laut
         WDDM-GPU-Prozess-Countern (alle Hersteller) oder optional nvidia-smi.
-      - Kein pauschaler Kill, kein taskkill /T /F. Erst CloseMainWindow (graceful),
-        danach optional erzwungenes Beenden (Stop-Process -Force) nach Wartezeit.
+      - Kein pauschaler Kill, kein taskkill /T /F. Prozesse werden als App-Familie
+        (gleiche EXE, Wurzelprozess = Hauptfenster) behandelt: WDDM bucht VRAM oft
+        nur beim GPU-Kind (--type=gpu-process), waehrend das Fenster im Wurzelprozess
+        laeuft. Erst CloseMainWindow am Wurzelprozess, danach optional ganze Familie
+        per Stop-Process -Force nach Wartezeit, ausser -NoForce.
 
 .PARAMETER DryRun
     Aliase: -DryRun, --dry-run, -WhatIf, -ListOnly. Nur anzeigen, nichts beenden.
-
-.PARAMETER Auto
-    Aliase: -Auto, --auto, -Yes, --yes. Keine Rueckfragen: erst graceful, Rest nach
-    GracefulWaitSec per Force (ausser -NoForce).
 
 .PARAMETER NoForce
     Nie erzwungen beenden; nur CloseMainWindow.
 
 .PARAMETER MinMB <int>
-    Mindest-VRAM in MB fuer Kandidaten (Standard 50).
+    Mindest-VRAM in MB fuer Kandidaten (Standard 20).
 
 .PARAMETER GracefulWaitSec <int>
     Wartezeit nach CloseMainWindow vor Force (Standard 5).
@@ -77,12 +75,16 @@ function Write-ProcLog {
         [string]$Name,
         [string]$VramMB,
         [string]$Status,
-        [string]$Reason = ''
+        [string]$Reason = '',
+        [string]$Extra = ''
     )
     $msg = "pid={0} name=`"{1}`" vramMB={2} status={3}" -f $ProcId, $Name, $VramMB, $Status
     if (-not [string]::IsNullOrWhiteSpace($Reason)) {
         $r = ($Reason -replace '\s+', ' ').Trim()
         $msg += " reason=`"{0}`"" -f $r
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Extra)) {
+        $msg += ' ' + (($Extra -replace '\s+', ' ').Trim())
     }
     [void](Write-LogRaw -Level $Level -Message $msg)
 }
@@ -91,9 +93,8 @@ function Write-ProcLog {
 # Argumente (manuell: PS 5.1/7-kompatibel, -Param und --param)
 # ============================================================================
 $DryRun = $false
-$Auto = $false
 $NoForce = $false
-$MinMB = 50
+$MinMB = 20
 $GracefulWaitSec = 5
 $LogPath = $null
 $ShowHelp = $false
@@ -104,8 +105,6 @@ for ($i = 0; $i -lt $argv.Count; $i++) {
     $al = $a.ToLowerInvariant()
     if ($al -in @('-dryrun', '--dry-run', '-whatif', '-listonly')) {
         $DryRun = $true
-    } elseif ($al -in @('-auto', '--auto', '-yes', '--yes', '-y')) {
-        $Auto = $true
     } elseif ($al -in @('-noforce', '--no-force')) {
         $NoForce = $true
     } elseif ($al -in @('-help', '--help', '-h', '/?')) {
@@ -142,9 +141,8 @@ Aufruf:
 
 Optionen:
   -DryRun | --dry-run | -WhatIf | -ListOnly   Nur anzeigen, nichts beenden
-  -Auto | --auto | -Yes | --yes               Keine Rueckfragen (Force nach Graceful-Wartezeit)
   -NoForce | --no-force                       Nie erzwungen beenden (nur CloseMainWindow)
-  -MinMB <n> | --min-mb <n>                   VRAM-Schwelle in MB (Standard 50)
+  -MinMB <n> | --min-mb <n>                   VRAM-Schwelle in MB (Standard 20)
   -GracefulWaitSec <n> | --graceful-wait-sec  Wartezeit nach CloseMainWindow (Standard 5)
   -LogPath <pfad> | --log-path <pfad>         Eigene Logdatei
   -Help | --help                              Diese Hilfe
@@ -206,7 +204,7 @@ $ProtectRulesText = @'
 #
 # Zusaetzlich immer geschuetzt (im Skript fest verdrahtet, nicht abschaltbar):
 #   eigener Prozess + Parent-Kette, Session 0, fremde Sessions, SYSTEM-/Dienstkonten,
-#   Prozesse unter %SystemRoot%, \WindowsApps\, \SystemApps\, Prozesse mit nicht
+#   Prozesse unter %SystemRoot%, \SystemApps\, Prozesse mit nicht
 #   lesbarem Pfad oder unbekanntem Besitzer.
 # ============================================================================
 
@@ -266,14 +264,13 @@ svchost
 wudfhost
 wudfcompanionhost
 
-# --- Eigene Konsole / Skript-Hosts / WebView2 (nicht abschiessen) ---
+# --- Eigene Konsole / Skript-Hosts (nicht abschiessen) ---
 cmd
 powershell
 powershell_ise
 pwsh
 windowsterminal
 openconsole
-msedgewebview2
 
 
 # ---------------------------------------------------------------------------
@@ -478,7 +475,7 @@ function Test-UnderSystemPath {
         $prefix = $env:SystemRoot.TrimEnd('\') + '\'
         if ($p.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
     }
-    if ($p -match '(?i)\\WindowsApps\\' -or $p -match '(?i)\\SystemApps\\') { return $true }
+    if ($p -match '(?i)\\SystemApps\\') { return $true }
     return $false
 }
 
@@ -495,6 +492,111 @@ function Get-OwnChainIds {
         } catch { break }
     }
     return $set
+}
+
+# --- App-Familien: Prozesse gleicher EXE (z.B. Chromium/Electron: Hauptprozess
+#     + GPU-/Renderer-Kinder). WDDM bucht VRAM oft nur beim GPU-Kind; beendet
+#     werden muss die ganze Familie ueber den Wurzelprozess mit dem Fenster. ---
+function Get-ProcessTable {
+    $byId = @{}
+    try {
+        foreach ($p in @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)) {
+            $procId = [int]$p.ProcessId
+            $exe = [string]$p.ExecutablePath
+            if ([string]::IsNullOrWhiteSpace($exe)) { $exe = $null }
+            $byId[$procId] = [pscustomobject]@{
+                Id        = $procId
+                ParentId  = [int]$p.ParentProcessId
+                Name      = [string]$p.Name
+                ExePath   = $exe
+                SessionId = [int]$p.SessionId
+            }
+        }
+    } catch { return @{} }
+    return $byId
+}
+
+function Test-SameApp {
+    param($A, $B)
+    if ($null -eq $A -or $null -eq $B) { return $false }
+    if (-not [string]::IsNullOrWhiteSpace($A.ExePath) -and -not [string]::IsNullOrWhiteSpace($B.ExePath)) {
+        return [string]::Equals($A.ExePath, $B.ExePath, [System.StringComparison]::OrdinalIgnoreCase)
+    }
+    return [string]::Equals($A.Name, $B.Name, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-AppFamilyInfo {
+    param([hashtable]$Table, [int]$ProcId)
+    $cur = $ProcId
+    $seen = @{}
+    while ($true) {
+        if ($seen.ContainsKey($cur)) { break }
+        $seen[$cur] = $true
+        if (-not $Table.ContainsKey($cur)) { break }
+        $me = $Table[$cur]
+        $parId = [int]$me.ParentId
+        if ($parId -le 0 -or -not $Table.ContainsKey($parId)) { break }
+        if (-not (Test-SameApp -A $me -B $Table[$parId])) { break }
+        $cur = $parId
+    }
+    $rootId = $cur
+    if (-not $Table.ContainsKey($rootId)) {
+        return @{ RootPid = $ProcId; MemberPids = @($ProcId) }
+    }
+    $rootProc = $Table[$rootId]
+    $members = New-Object System.Collections.ArrayList
+    $inSet = @{}
+    $queue = New-Object System.Collections.Queue
+    $queue.Enqueue($rootId)
+    while ($queue.Count -gt 0) {
+        $id = [int]$queue.Dequeue()
+        if ($inSet.ContainsKey($id)) { continue }
+        if (-not $Table.ContainsKey($id)) { continue }
+        $mine = $Table[$id]
+        if ($id -ne $rootId -and -not (Test-SameApp -A $mine -B $rootProc)) { continue }
+        $inSet[$id] = $true
+        [void]$members.Add($id)
+        foreach ($k in @($Table.Keys)) {
+            $cand = $Table[$k]
+            if ([int]$cand.ParentId -eq $id -and -not $inSet.ContainsKey([int]$cand.Id)) {
+                if (Test-SameApp -A $cand -B $rootProc) { $queue.Enqueue([int]$cand.Id) }
+            }
+        }
+    }
+    return @{ RootPid = $rootId; MemberPids = @($members) }
+}
+
+function Stop-AppFamily {
+    param([int]$RootPid)
+    $table = Get-ProcessTable
+    $ids = New-Object System.Collections.ArrayList
+    if ($table.ContainsKey($RootPid)) {
+        $fam = Get-AppFamilyInfo -Table $table -ProcId $RootPid
+        # Wurzel zuerst beenden, damit GPU-/Renderer-Kinder nicht neu starten
+        [void]$ids.Add($RootPid)
+        foreach ($mid in @($fam.MemberPids)) {
+            if ([int]$mid -ne $RootPid) { [void]$ids.Add([int]$mid) }
+        }
+    } else {
+        [void]$ids.Add($RootPid)
+    }
+    $errors = New-Object System.Collections.ArrayList
+    foreach ($id in $ids) {
+        if ($null -eq (Get-Process -Id $id -ErrorAction SilentlyContinue)) { continue }
+        try {
+            Stop-Process -Id $id -Force -ErrorAction Stop
+        } catch {
+            if ($null -ne (Get-Process -Id $id -ErrorAction SilentlyContinue)) {
+                [void]$errors.Add(("{0}:{1}" -f $id, (($_.Exception.Message -replace '\s+', ' ').Trim())))
+            }
+        }
+    }
+    Start-Sleep -Milliseconds 350
+    $alive = New-Object System.Collections.ArrayList
+    foreach ($id in $ids) {
+        if ($null -ne (Get-Process -Id $id -ErrorAction SilentlyContinue)) { [void]$alive.Add([int]$id) }
+    }
+    return @{ Errors = @($errors); AlivePids = @($alive); KilledPids = @($ids) }
 }
 
 function Get-ProcSnapshot {
@@ -715,12 +817,11 @@ Write-Host '=== VRAM-CleanStar Lite-Mini (Protect-List / VRAM-Fokus) ===' -Foreg
 Write-Host ("Admin: {0} | PowerShell {1} | Session {2}" -f $(if ($isAdmin) { 'Ja' } else { 'Nein' }), $PSVersionTable.PSVersion, $mySession) -ForegroundColor DarkGray
 Write-Host ("Protect-Regeln: eingebettet ({0} Namensregeln, {1} Pfadregeln)" -f $script:NameRules.Count, $script:PathRules.Count) -ForegroundColor DarkGray
 
-$modeText = 'Interaktiv (Bestaetigung vor Schliessen + Force)'
+$modeText = 'Schliessen (CloseMainWindow, danach Force)'
 if ($DryRun) { $modeText = 'Dry-Run (es wird nichts beendet)' }
-elseif ($Auto) { $modeText = 'Auto (ohne Rueckfragen)' }
 Write-Host ("Schwelle: {0} MB dedizierter VRAM | Graceful-Wartezeit: {1}s | Force: {2} | Modus: {3}" -f $MinMB, $GracefulWaitSec, $(if ($NoForce) { 'Nein (-NoForce)' } else { 'Ja (nach Graceful)' }), $modeText) -ForegroundColor DarkGray
 
-[void](Write-LogRaw -Level 'INFO' -Message ("START admin={0} session={1} ps={2} dryRun={3} auto={4} noForce={5} minMB={6} gracefulWaitSec={7} protectRules={8}(name)/{9}(path) log=`"{10}`"" -f $isAdmin, $mySession, $PSVersionTable.PSVersion, $DryRun, $Auto, $NoForce, $MinMB, $GracefulWaitSec, $script:NameRules.Count, $script:PathRules.Count, $LogPath))
+[void](Write-LogRaw -Level 'INFO' -Message ("START admin={0} session={1} ps={2} dryRun={3} noForce={4} minMB={5} gracefulWaitSec={6} protectRules={7}(name)/{8}(path) log=`"{9}`"" -f $isAdmin, $mySession, $PSVersionTable.PSVersion, $DryRun, $NoForce, $MinMB, $GracefulWaitSec, $script:NameRules.Count, $script:PathRules.Count, $LogPath))
 
 $wddm = Get-WddmProcessMemory
 $nv = Get-NvidiaSmiProcessMemory
@@ -757,20 +858,41 @@ if (-not ($wddm.Ok -or $nv.Ok)) {
 }
 
 $ownChain = Get-OwnChainIds
+$procTable = Get-ProcessTable
 
-$allRecords = New-Object System.Collections.ArrayList
+# VRAM pro App-Familie buendeln (alle PIDs gleicher EXE, Wurzel = oberster Vorfahre).
+$familyByRoot = @{}
 foreach ($procIdKey in @($vram.Keys | Sort-Object)) {
     $bytes = [int64]$vram[$procIdKey]
     if ($bytes -le 0) { continue }
     $procIdInt = [int]$procIdKey
-    $mb = [math]::Round($bytes / 1MB, 1)
-    $snap = Get-ProcSnapshot -ProcId $procIdInt
+    $singleMb = [math]::Round($bytes / 1MB, 1)
+    if (-not $procTable.ContainsKey($procIdInt)) {
+        Write-ProcLog -Level 'INFO' -ProcId $procIdInt -Name '?' -VramMB ([string]$singleMb) -Status 'nicht-mehr-vorhanden'
+        continue
+    }
+    $fam = Get-AppFamilyInfo -Table $procTable -ProcId $procIdInt
+    $rootId = [int]$fam.RootPid
+    if (-not $familyByRoot.ContainsKey($rootId)) {
+        $familyByRoot[$rootId] = @{ RootPid = $rootId; MemberPids = @($fam.MemberPids); VramBytes = [int64]0 }
+    }
+    $familyByRoot[$rootId].VramBytes += $bytes
+}
+
+$allRecords = New-Object System.Collections.ArrayList
+foreach ($rootKey in @($familyByRoot.Keys | Sort-Object)) {
+    $rootId = [int]$rootKey
+    $family = $familyByRoot[$rootKey]
+    $memberPids = @($family.MemberPids | Sort-Object)
+    $memberText = 'family=' + ($memberPids -join ',')
+    $mb = [math]::Round([double]$family.VramBytes / 1MB, 1)
+    $snap = Get-ProcSnapshot -ProcId $rootId
     if ($null -eq $snap) {
-        Write-ProcLog -Level 'INFO' -ProcId $procIdInt -Name '?' -VramMB ([string]$mb) -Status 'nicht-mehr-vorhanden'
+        Write-ProcLog -Level 'INFO' -ProcId $rootId -Name '?' -VramMB ([string]$mb) -Status 'nicht-mehr-vorhanden' -Extra $memberText
         continue
     }
     $rec = [pscustomobject]@{
-        Pid             = $procIdInt
+        Pid             = $rootId
         Name            = $snap.Name
         NameKey         = $snap.NameKey
         Path            = $snap.Path
@@ -778,6 +900,8 @@ foreach ($procIdKey in @($vram.Keys | Sort-Object)) {
         StartTime       = $snap.StartTime
         Title           = $snap.Title
         VramMB          = $mb
+        MemberPids      = $memberPids
+        MemberText      = $memberText
         Status          = ''
         Reason          = ''
         GracefulOutcome = ''
@@ -786,7 +910,7 @@ foreach ($procIdKey in @($vram.Keys | Sort-Object)) {
         $rec.Status = 'kein-vram-treffer'
         $rec.Reason = ("{0}MB<{1}MB" -f $mb, $MinMB)
         [void]$allRecords.Add($rec)
-        Write-ProcLog -Level 'INFO' -ProcId $rec.Pid -Name $rec.NameKey -VramMB ([string]$mb) -Status 'kein-vram-treffer' -Reason $rec.Reason
+        Write-ProcLog -Level 'INFO' -ProcId $rec.Pid -Name $rec.NameKey -VramMB ([string]$mb) -Status 'kein-vram-treffer' -Reason $rec.Reason -Extra $memberText
         continue
     }
     $protectReason = Get-ProtectReason -Snap $snap -OwnChain $ownChain -CurrentSession $mySession
@@ -794,11 +918,11 @@ foreach ($procIdKey in @($vram.Keys | Sort-Object)) {
         $rec.Status = 'geschuetzt'
         $rec.Reason = $protectReason
         [void]$allRecords.Add($rec)
-        Write-ProcLog -Level 'INFO' -ProcId $rec.Pid -Name $rec.NameKey -VramMB ([string]$mb) -Status 'geschuetzt' -Reason $protectReason
+        Write-ProcLog -Level 'INFO' -ProcId $rec.Pid -Name $rec.NameKey -VramMB ([string]$mb) -Status 'geschuetzt' -Reason $protectReason -Extra $memberText
     } else {
         $rec.Status = 'kandidat'
         [void]$allRecords.Add($rec)
-        Write-ProcLog -Level 'INFO' -ProcId $rec.Pid -Name $rec.NameKey -VramMB ([string]$mb) -Status 'kandidat'
+        Write-ProcLog -Level 'INFO' -ProcId $rec.Pid -Name $rec.NameKey -VramMB ([string]$mb) -Status 'kandidat' -Extra $memberText
     }
 }
 
@@ -853,22 +977,6 @@ if ($DryRun) {
     exit 0
 }
 
-# --- Bestaetigung vor dem Schliessen ---
-if (-not $Auto) {
-    $forceHint = 'Rest nach Wartezeit erzwungen (Force)'
-    if ($NoForce) { $forceHint = 'nur regulaer, kein Force (-NoForce)' }
-    $answer = Read-Host ("`n{0} Prozess(e) jetzt schliessen? Erst CloseMainWindow, {1}. [J/N]" -f $candidates.Count, $forceHint)
-    if ($answer -notmatch '^(?i)\s*(j|ja|y|yes)\s*$') {
-        foreach ($r in $candidates) {
-            Write-ProcLog -Level 'INFO' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'abgebrochen' -Reason 'keine-bestaetigung'
-        }
-        Write-Host 'Abgebrochen. Es wurde nichts beendet.' -ForegroundColor Yellow
-        [void](Write-LogRaw -Level 'INFO' -Message 'ENDE abgebrochen durch Benutzer')
-        Write-Host ("Log: {0}" -f $LogPath) -ForegroundColor Gray
-        exit 0
-    }
-}
-
 # --- Phase 1: CloseMainWindow (graceful) ---
 $attempted = New-Object System.Collections.ArrayList
 foreach ($r in $candidates) {
@@ -918,26 +1026,18 @@ foreach ($r in $attempted) {
     }
 }
 
-# --- Phase 2: Force fuer verbleibende Prozesse (nur mit Freigabe) ---
+# --- Phase 2: Force fuer verbleibende Prozesse (ausser -NoForce) ---
 if ($remaining.Count -gt 0) {
-    $forceAllowed = $false
     if ($NoForce) {
         Write-Host ("`n{0} Prozess(e) laufen noch, -NoForce aktiv -> kein Force." -f $remaining.Count) -ForegroundColor Yellow
-    } elseif ($Auto) {
-        $forceAllowed = $true
-    } else {
-        $forceAnswer = Read-Host ("`n{0} Prozess(e) laufen noch. Erzwungen beenden (Stop-Process -Force)? [J/N]" -f $remaining.Count)
-        if ($forceAnswer -match '^(?i)\s*(j|ja|y|yes)\s*$') { $forceAllowed = $true }
     }
 
     foreach ($r in $remaining) {
-        if (-not $forceAllowed) {
-            $why = 'keine-force-freigabe'
-            if ($NoForce) { $why = 'NoForce' }
+        if ($NoForce) {
             $r.Status = 'nicht-geschlossen'
-            $r.Reason = $why
-            Write-ProcLog -Level 'INFO' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'nicht-geschlossen' -Reason $why
-            Write-Host ("  [OFFEN] PID {0} {1} ({2})" -f $r.Pid, $r.NameKey, $why) -ForegroundColor Yellow
+            $r.Reason = 'NoForce'
+            Write-ProcLog -Level 'INFO' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'nicht-geschlossen' -Reason 'NoForce'
+            Write-Host ("  [OFFEN] PID {0} {1} (NoForce)" -f $r.Pid, $r.NameKey) -ForegroundColor Yellow
             continue
         }
         $skip = Test-StillActionable -Rec $r
@@ -947,26 +1047,23 @@ if ($remaining.Count -gt 0) {
             Write-ProcLog -Level 'WARN' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'uebersprungen' -Reason $skip
             continue
         }
-        try {
-            Stop-Process -Id $r.Pid -Force -ErrorAction Stop
-            Start-Sleep -Milliseconds 250
-            if ($null -ne (Get-Process -Id $r.Pid -ErrorAction SilentlyContinue)) {
-                $r.Status = 'fehler'
-                $r.Reason = 'noch-aktiv-nach-force'
-                Write-ProcLog -Level 'ERROR' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'fehler' -Reason $r.Reason
-                Write-Host ("  [FEHLER] PID {0} {1}: noch aktiv nach Force" -f $r.Pid, $r.NameKey) -ForegroundColor Red
-            } else {
-                $r.Status = 'erzwungen'
-                $r.Reason = 'force'
-                Write-ProcLog -Level 'INFO' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'erzwungen' -Reason 'Stop-Process-Force'
-                Write-Host ("  [ERZWUNGEN] PID {0} {1} ({2} MB)" -f $r.Pid, $r.NameKey, $r.VramMB) -ForegroundColor Green
-            }
-        } catch {
-            $msg = ($_.Exception.Message -replace '\s+', ' ').Trim()
+        $res = Stop-AppFamily -RootPid $r.Pid
+        $alive = @($res.AlivePids)
+        $errs = @($res.Errors)
+        if ($alive.Count -gt 0 -or $errs.Count -gt 0) {
+            $why = 'noch-aktiv-nach-force'
+            if ($alive.Count -gt 0) { $why = 'noch-aktiv-nach-force: ' + ($alive -join ',') }
+            if ($errs.Count -gt 0) { $why = 'fehler: ' + ($errs -join '; ') }
             $r.Status = 'fehler'
-            $r.Reason = $msg
-            Write-ProcLog -Level 'ERROR' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'fehler' -Reason $msg
-            Write-Host ("  [FEHLER] PID {0} {1}: {2}" -f $r.Pid, $r.NameKey, $msg) -ForegroundColor Red
+            $r.Reason = $why
+            Write-ProcLog -Level 'ERROR' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'fehler' -Reason $why -Extra $r.MemberText
+            Write-Host ("  [FEHLER] PID {0} {1}: {2}" -f $r.Pid, $r.NameKey, $why) -ForegroundColor Red
+        } else {
+            $r.Status = 'erzwungen'
+            $r.Reason = 'force-family'
+            $killed = @($res.KilledPids)
+            Write-ProcLog -Level 'INFO' -ProcId $r.Pid -Name $r.NameKey -VramMB ([string]$r.VramMB) -Status 'erzwungen' -Reason 'Stop-Process-Force-Family' -Extra ("killed=" + ($killed -join ','))
+            Write-Host ("  [ERZWUNGEN] PID {0} {1} ({2} MB, {3} Prozess(e))" -f $r.Pid, $r.NameKey, $r.VramMB, $killed.Count) -ForegroundColor Green
         }
     }
 }
